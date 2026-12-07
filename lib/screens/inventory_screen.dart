@@ -555,7 +555,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                     crossAxisCount: gridCols,
                     crossAxisSpacing: 10,
                     mainAxisSpacing: 10,
-                    mainAxisExtent: subTab == 0 ? 154 : 162,
+                    mainAxisExtent: subTab == 0 ? 196 : 162,
                   ),
                   itemBuilder: (_, i) {
                     if (subTab == 0) {
@@ -641,18 +641,18 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: palette.soft,
+                    color: const Color(0xFFEEF2FF),
                     borderRadius: BorderRadius.circular(7),
-                    border: Border.all(color: palette.soft200),
+                    border: Border.all(color: const Color(0xFFC7D2FE)),
                   ),
                   child: Text(
                     s.modelNumber,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.jetBrainsMono(
-                      color: palette.dark,
+                      color: const Color(0xFF3730A3),
                       fontWeight: FontWeight.w900,
-                      fontSize: 14.5,
+                      fontSize: 13.5,
                       letterSpacing: 0.2,
                     ),
                   ),
@@ -694,26 +694,80 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 ),
             ],
           ),
-          AutoDirText(
-            s.itemName,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.plusJakartaSans(
-              fontWeight: FontWeight.w700,
-              fontSize: 12,
-              height: 1.25,
-              color: AppColors.textPrimary,
+          // Item name + tiny Oracle Code
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AutoDirText(
+                s.itemName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11.5,
+                  height: 1.2,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              if (s.oracleCode.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    'Oracle: ${s.oracleCode.trim()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 9.2,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+
+          // Big Bold Green Available Quantity centered in the box
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFECFDF5),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: const Color(0xFFA7F3D0)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  '${s.totalInWarehouse}',
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    color: const Color(0xFF059669),
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'AVAIL',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: const Color(0xFF047857),
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ],
             ),
           ),
+
           Wrap(
             spacing: 5,
             runSpacing: 4,
             children: [
-              _MiniBadge(
-                label: 'Avail: ${s.totalInWarehouse}',
-                bg: palette.soft,
-                fg: palette.dark,
-              ),
               if (s.totalPurchased > 0)
                 _MiniBadge(
                   label: 'Pur: ${s.totalPurchased}',

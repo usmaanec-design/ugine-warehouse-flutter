@@ -107,13 +107,19 @@ class _AddEditItemModalState extends ConsumerState<AddEditItemModal> {
     final notes = _notesCtrl.text.trim();
 
     if (_isEditing) {
+      // Quantity is strictly locked in Edit modal — always preserve existing stock
+      final origWh = widget.editItem!.warehouseNumber;
+      final lockedQty = widget.editItem!.isInWarehouse
+          ? (widget.editItem!.effectiveWarehouseQuantities[origWh] ??
+              widget.editItem!.quantity)
+          : widget.editItem!.quantity;
       final res = await service.updateItemDetails(
         widget.editItem!.id,
         modelNumber: model,
         itemName: name,
         oracleCode: oracle,
-        warehouseNumber: _warehouse,
-        quantity: qty,
+        warehouseNumber: origWh,
+        quantity: lockedQty,
         dateAdded: date,
         notes: notes,
       );
@@ -301,34 +307,41 @@ class _AddEditItemModalState extends ConsumerState<AddEditItemModal> {
                                   child: Text('WH #$wh'),
                                 ))
                             .toList(),
-                        onChanged: (v) {
-                          if (v == null) return;
-                          setState(() {
-                            _warehouse = v;
-                            if (_isEditing && widget.editItem!.isInWarehouse) {
-                              final q = widget.editItem!
-                                      .effectiveWarehouseQuantities[v] ??
-                                  0;
-                              _qtyCtrl.text = '$q';
-                            }
-                          });
-                        },
+                        onChanged: _isEditing
+                            ? null
+                            : (v) {
+                                if (v == null) return;
+                                setState(() => _warehouse = v);
+                              },
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: TextFormField(
                         controller: _qtyCtrl,
+                        readOnly: _isEditing,
+                        enabled: !_isEditing,
                         keyboardType: TextInputType.number,
                         style: GoogleFonts.jetBrainsMono(
-                            fontWeight: FontWeight.w700),
-                        decoration: const InputDecoration(
-                          labelText: 'Quantity',
+                          fontWeight: FontWeight.w700,
+                          color: _isEditing
+                              ? AppColors.textMuted
+                              : AppColors.textPrimary,
+                        ),
+                        decoration: InputDecoration(
+                          labelText:
+                              _isEditing ? 'Quantity (Locked)' : 'Quantity',
+                          prefixIcon: _isEditing
+                              ? const Icon(LucideIcons.lock, size: 15)
+                              : null,
+                          filled: _isEditing,
+                          fillColor: _isEditing ? AppColors.slate100 : null,
                         ),
                         validator: (v) {
+                          if (_isEditing) return null;
                           final n = int.tryParse(
                               TextDirectionUtils.normalizeDigits(v ?? ''));
-                          if (n == null || (!_isEditing && n < 1) || n < 0) {
+                          if (n == null || n < 1) {
                             return 'Enter >= 1';
                           }
                           return null;
@@ -337,6 +350,18 @@ class _AddEditItemModalState extends ConsumerState<AddEditItemModal> {
                     ),
                   ],
                 ),
+                if (_isEditing)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Stock quantity cannot be edited here. Use Purchase or Sell invoices to adjust stock.',
+                      style: GoogleFonts.inter(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 12),
 
                 TextFormField(
