@@ -37,7 +37,9 @@ const List<Color> _kCustomSwatches = [
 ];
 
 class SettingsScreen extends ConsumerStatefulWidget {
-  const SettingsScreen({super.key});
+  final String? section;
+
+  const SettingsScreen({super.key, this.section});
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -334,133 +336,226 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     final screenW = MediaQuery.sizeOf(context).width;
     final isDesktop = screenW >= 900;
+    final sec = widget.section;
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.symmetric(
-        horizontal: isDesktop ? 28 : 16,
-        vertical: 20,
+    // Main Settings Menu: Clean clickable rows that open each section on the next page
+    if (sec == null) {
+      final tpl = ref.watch(invoiceTemplateProvider);
+      final binCount = ref.watch(recycleBinListProvider).length;
+      final extraUsersCount = ref.watch(pinAuthProvider).extraUsers.length;
+      void openSection(String key) {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => SettingsScreen(section: key)),
+        );
+      }
+
+      return SingleChildScrollView(
+        padding: EdgeInsets.symmetric(
+          horizontal: isDesktop ? 28 : 16,
+          vertical: 20,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Header Banner
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                gradient: palette.headerGradient,
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: AppColors.softCardShadow,
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 16,
+                runSpacing: 12,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(
+                          LucideIcons.settings,
+                          color: Colors.white,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'System Settings',
+                            style: GoogleFonts.plusJakartaSans(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            '${settings.companyName} • Tap any row to open its settings',
+                            style: GoogleFonts.plusJakartaSans(
+                              color: palette.soft200,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  FilledButton.icon(
+                    onPressed: () => ref.read(pinAuthProvider.notifier).lock(),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: palette.deep,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 13,
+                      ),
+                    ),
+                    icon: const Icon(LucideIcons.lock, size: 17),
+                    label: Text(
+                      'Lock App Now',
+                      style: GoogleFonts.plusJakartaSans(
+                          fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+
+            // Clean Clickable Settings Menu Rows
+            _adminModuleTile(
+              icon: LucideIcons.layoutTemplate,
+              color: const Color(0xFF4F46E5),
+              title: 'Invoice Templates & Visual Editor',
+              subtitle:
+                  'Active: ${tpl.templateId.toUpperCase()} (${tpl.paperSize}) • 6 Designs, Arabic RTL & Global Sync',
+              badge: 'v${tpl.version}',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const InvoiceTemplatesScreen(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _adminModuleTile(
+              icon: LucideIcons.trash2,
+              color: const Color(0xFFDC2626),
+              title: 'Recycle Bin & Audit Logs',
+              subtitle:
+                  'Restore deleted invoices/items, purge records & manage audit logs',
+              badge: '$binCount in bin',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const RecycleBinScreen(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _adminModuleTile(
+              icon: LucideIcons.palette,
+              color: palette.accent,
+              title: 'Theme Color Studio',
+              subtitle: 'Change live app theme color presets, swatches & custom hex',
+              badge: 'Theme',
+              onTap: () => openSection('theme'),
+            ),
+            const SizedBox(height: 10),
+            _adminModuleTile(
+              icon: LucideIcons.warehouse,
+              color: const Color(0xFF0284C7),
+              title: 'Warehouse Numbers & Visibility',
+              subtitle:
+                  'Add, rename/reassign all items & hide or show warehouses',
+              badge: '${settings.warehouses.length} WH',
+              onTap: () => openSection('warehouses'),
+            ),
+            const SizedBox(height: 10),
+            _adminModuleTile(
+              icon: LucideIcons.userCog,
+              color: const Color(0xFF0D9488),
+              title: 'Account Profile & Security PIN',
+              subtitle:
+                  '${settings.companyName} • Low stock alert (${settings.lowStockThreshold}) & Change Admin PIN',
+              badge: 'PIN',
+              onTap: () => openSection('profile_pin'),
+            ),
+            const SizedBox(height: 10),
+            _adminModuleTile(
+              icon: LucideIcons.users,
+              color: const Color(0xFF9333EA),
+              title: 'Users & View-Only Guest Access',
+              subtitle: 'Create or remove Admin & View-Only staff PIN accounts',
+              badge: '$extraUsersCount user${extraUsersCount == 1 ? '' : 's'}',
+              onTap: () => openSection('users'),
+            ),
+            const SizedBox(height: 10),
+            _adminModuleTile(
+              icon: LucideIcons.databaseBackup,
+              color: const Color(0xFFD97706),
+              title: 'Quick Actions & Data Export Center',
+              subtitle:
+                  'Export Excel/PDF reports, download 6-col template & clear cache',
+              badge: '${invoices.length} inv',
+              onTap: () => openSection('shortcuts_backup'),
+            ),
+            const SizedBox(height: 84),
+          ],
+        ),
+      );
+    }
+
+    String sectionTitle(String s) {
+      switch (s) {
+        case 'theme':
+          return 'Theme Color Studio';
+        case 'warehouses':
+          return 'Warehouse Numbers & Visibility';
+        case 'profile_pin':
+          return 'Account Profile & Security PIN';
+        case 'users':
+          return 'Users & View-Only Guest Access';
+        case 'shortcuts_backup':
+          return 'Quick Actions & Data Export Center';
+        default:
+          return 'Settings';
+      }
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        elevation: 0,
+        title: Text(
+          sectionTitle(sec),
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textPrimary,
+          ),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header Banner
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              gradient: palette.headerGradient,
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: AppColors.softCardShadow,
-            ),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 16,
-              runSpacing: 12,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        LucideIcons.settings,
-                        color: Colors.white,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'System Settings & Personalization',
-                          style: GoogleFonts.plusJakartaSans(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          '${settings.accountName} • Custom Theme Colors, PIN Password & Exports',
-                          style: GoogleFonts.plusJakartaSans(
-                            color: palette.soft200,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                FilledButton.icon(
-                  onPressed: () => ref.read(pinAuthProvider.notifier).lock(),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: palette.deep,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 13,
-                    ),
-                  ),
-                  icon: const Icon(LucideIcons.lock, size: 17),
-                  label: Text(
-                    'Lock App Now',
-                    style: GoogleFonts.plusJakartaSans(
-                        fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Admin Suite Quick Launchers: Invoice Templates & Recycle Bin
-          Wrap(
-            spacing: 14,
-            runSpacing: 14,
-            children: [
-              SizedBox(
-                width: isDesktop ? 420 : double.infinity,
-                child: _adminModuleTile(
-                  icon: LucideIcons.layoutTemplate,
-                  color: const Color(0xFF4F46E5),
-                  title: 'Invoice Templates & Visual Editor',
-                  subtitle:
-                      'Active: ${ref.watch(invoiceTemplateProvider).templateId.toUpperCase()} (${ref.watch(invoiceTemplateProvider).paperSize}) • 6 Designs, Arabic RTL & Global Sync',
-                  badge: 'v${ref.watch(invoiceTemplateProvider).version}',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const InvoiceTemplatesScreen(),
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: isDesktop ? 420 : double.infinity,
-                child: _adminModuleTile(
-                  icon: LucideIcons.trash2,
-                  color: const Color(0xFFDC2626),
-                  title: 'Recycle Bin & Audit Logs',
-                  subtitle:
-                      'Restore deleted invoices/items or permanently purge records (Admin Only)',
-                  badge: '${ref.watch(recycleBinListProvider).length} in bin',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const RecycleBinScreen(),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 18),
-
-          // 1. LIVE THEME COLOR STUDIO (Presets + Custom Swatches + Hex Input)
-          _SettingsSectionCard(
+      body: SingleChildScrollView(
+        padding: EdgeInsets.symmetric(
+          horizontal: isDesktop ? 28 : 16,
+          vertical: 20,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 1. LIVE THEME COLOR STUDIO (Presets + Custom Swatches + Hex Input)
+            if (sec == 'theme')
+            _SettingsSectionCard(
             title: 'Theme Color Studio (Live App & Invoice Theme)',
             icon: LucideIcons.palette,
             accentColor: palette.accent,
@@ -625,9 +720,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
 
-          const SizedBox(height: 18),
-
           // 1B. WAREHOUSE NUMBERS MANAGER (Edit, Hide/Show, Add)
+          if (sec == 'warehouses')
           _SettingsSectionCard(
             title: 'Warehouse Numbers (Edit, Reassign All Items & Hide/Show)',
             icon: LucideIcons.warehouse,
@@ -762,9 +856,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
 
-          const SizedBox(height: 18),
-
           // 2. ACCOUNT PROFILE & CHANGE PIN PASSWORD (2-Column Desktop)
+          if (sec == 'profile_pin')
           LayoutBuilder(
             builder: (context, constraints) {
               final profileCard = _SettingsSectionCard(
@@ -988,9 +1081,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             },
           ),
 
-          const SizedBox(height: 18),
-
           // 2B. USERS & VIEW-ONLY GUEST ACCESS MANAGER
+          if (sec == 'users')
           _SettingsSectionCard(
             title: 'Users & View-Only Guest Access (Create / Delete Users)',
             icon: LucideIcons.users,
@@ -1177,9 +1269,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
 
-          const SizedBox(height: 18),
-
-          // 3. QUICK ACTION SHORTCUTS
+          // 3. QUICK ACTION SHORTCUTS & 4. DATA EXPORT CENTER
+          if (sec == 'shortcuts_backup') ...[
           _SettingsSectionCard(
             title: 'Quick Action Shortcuts',
             icon: LucideIcons.zap,
@@ -1287,8 +1378,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 84),
-        ],
+          const SizedBox(height: 24),
+          ],
+          ],
+        ),
       ),
     );
   }

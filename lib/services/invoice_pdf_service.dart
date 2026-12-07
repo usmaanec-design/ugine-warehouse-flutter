@@ -832,31 +832,367 @@ class InvoicePdfService {
     return pdf.save();
   }
 
+  /// Builds the exact Landscape A4 "COMPLETE WAREHOUSE INVOICES REPORT" table PDF
+  /// matching the user's 9-column Bulk Invoice template (#, INVOICE #, DATE, TYPE,
+  /// PARTY / CUSTOMER, VEHICLE / REF, ITEMS SUMMARY, QTY, NOTES).
+  static Future<Uint8List> _buildCompleteReportPdf({
+    required List<Invoice> invoices,
+    required String title,
+    required String filterLabel,
+    String companyName = 'UGINE WAREHOUSE',
+    void Function(int current, int total)? onProgress,
+  }) async {
+    final fonts = await _loadFonts();
+    final pdf = pw.Document();
+    final totalPcs = invoices.fold<int>(0, (s, i) => s + i.totalQuantity);
+    final now = DateTime.now();
+    final generatedDate =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    const salesPillBg = PdfColor.fromInt(0xFFDCFCE7);
+    const salesPillFg = PdfColor.fromInt(0xFF15803D);
+    const purPillBg = PdfColor.fromInt(0xFFDBEAFE);
+    const purPillFg = PdfColor.fromInt(0xFF1D4ED8);
+    const chipBg = PdfColor.fromInt(0xFFF1F5F9);
+
+    final tableRows = <pw.TableRow>[
+      pw.TableRow(
+        decoration: const pw.BoxDecoration(
+          color: _slate50,
+          border: pw.Border(
+            top: pw.BorderSide(color: _slate300, width: 0.8),
+            bottom: pw.BorderSide(color: _slate300, width: 1.0),
+          ),
+        ),
+        repeat: true,
+        children: [
+          _reportTh('#', align: pw.Alignment.centerLeft),
+          _reportTh('INVOICE #', align: pw.Alignment.centerLeft),
+          _reportTh('DATE', align: pw.Alignment.centerLeft),
+          _reportTh('TYPE', align: pw.Alignment.centerLeft),
+          _reportTh('PARTY / CUSTOMER', align: pw.Alignment.centerLeft),
+          _reportTh('VEHICLE / REF', align: pw.Alignment.centerLeft),
+          _reportTh('ITEMS SUMMARY', align: pw.Alignment.centerLeft),
+          _reportTh('QTY', align: pw.Alignment.centerRight),
+          _reportTh('NOTES', align: pw.Alignment.centerLeft),
+        ],
+      ),
+    ];
+
+    for (var i = 0; i < invoices.length; i++) {
+      final inv = invoices[i];
+      final isPurchase = inv.resolvedType == 'Purchase';
+      final typeLabel = isPurchase ? 'Purchase' : 'Sales';
+      final refParts = <String>[
+        if (inv.vehicleNumber != null && inv.vehicleNumber!.trim().isNotEmpty)
+          inv.vehicleNumber!.trim(),
+        if (inv.vehicleNumber != null &&
+            inv.vehicleNumber!.trim().isNotEmpty &&
+            inv.vehicleType != null &&
+            inv.vehicleType!.trim().isNotEmpty)
+          inv.vehicleType!.trim().toUpperCase(),
+      ];
+      final refText = refParts.isEmpty ? '—' : refParts.join(' ');
+      final noteText = (inv.notes != null && inv.notes!.trim().isNotEmpty)
+          ? inv.notes!.trim()
+          : '—';
+
+      tableRows.add(
+        pw.TableRow(
+          decoration: const pw.BoxDecoration(
+            border: pw.Border(
+              bottom: pw.BorderSide(color: _slate200, width: 0.7),
+            ),
+          ),
+          children: [
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+              child: pw.Text(
+                '${i + 1}',
+                style: const pw.TextStyle(fontSize: 8.5, color: _slate500),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+              child: pw.Text(
+                inv.isModified
+                    ? '${inv.invoiceNumber}\n[MODIFIED]'
+                    : inv.invoiceNumber,
+                style: pw.TextStyle(
+                  fontSize: 8.5,
+                  fontWeight: pw.FontWeight.bold,
+                  color: _slate900,
+                ),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+              child: pw.Text(
+                inv.saleDate,
+                style: const pw.TextStyle(fontSize: 8.5, color: _slate800),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+              child: pw.Container(
+                padding:
+                    const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                decoration: pw.BoxDecoration(
+                  color: isPurchase ? purPillBg : salesPillBg,
+                  borderRadius: pw.BorderRadius.circular(4),
+                ),
+                child: pw.Text(
+                  typeLabel,
+                  style: pw.TextStyle(
+                    fontSize: 7.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: isPurchase ? purPillFg : salesPillFg,
+                  ),
+                ),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+              child: pw.Directionality(
+                textDirection: _pdfDir(inv.customerName),
+                child: pw.Text(
+                  inv.customerName.isEmpty ? 'N/A' : inv.customerName,
+                  style: pw.TextStyle(
+                    fontSize: 8.5,
+                    fontWeight: pw.FontWeight.bold,
+                    color: _slate900,
+                  ),
+                ),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+              child: pw.Text(
+                refText,
+                style: const pw.TextStyle(fontSize: 8, color: _slate800),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  for (final line in inv.items)
+                    pw.Container(
+                      margin: const pw.EdgeInsets.only(bottom: 2.5),
+                      padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 5, vertical: 2),
+                      decoration: pw.BoxDecoration(
+                        color: chipBg,
+                        borderRadius: pw.BorderRadius.circular(4),
+                      ),
+                      child: pw.Text(
+                        '${line.modelNumber}x${line.quantity}',
+                        style: pw.TextStyle(
+                          fontSize: 7.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _slate800,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+              child: pw.Align(
+                alignment: pw.Alignment.centerRight,
+                child: pw.Text(
+                  '${inv.totalQuantity}',
+                  style: pw.TextStyle(
+                    fontSize: 9,
+                    fontWeight: pw.FontWeight.bold,
+                    color: _slate900,
+                  ),
+                ),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+              child: pw.Directionality(
+                textDirection: _pdfDir(noteText),
+                child: pw.Text(
+                  noteText.length > 48
+                      ? '${noteText.substring(0, 48)}...'
+                      : noteText,
+                  style: const pw.TextStyle(fontSize: 8, color: _slate500),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      onProgress?.call(i + 1, invoices.length);
+      if (i % 15 == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape,
+        margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+        theme: pw.ThemeData.withFont(
+          base: fonts.regular,
+          bold: fonts.bold,
+          fontFallback: [fonts.regular, fonts.bold],
+        ),
+        header: (context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      companyName.toUpperCase(),
+                      style: pw.TextStyle(
+                        fontSize: 19,
+                        fontWeight: pw.FontWeight.bold,
+                        color: _slate900,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    pw.SizedBox(height: 2),
+                    pw.Text(
+                      'Inventory & Logistics Management System',
+                      style: const pw.TextStyle(
+                        fontSize: 9,
+                        color: _slate500,
+                      ),
+                    ),
+                  ],
+                ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(
+                      title.toUpperCase(),
+                      style: pw.TextStyle(
+                        fontSize: 11,
+                        fontWeight: pw.FontWeight.bold,
+                        color: _slate900,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    pw.SizedBox(height: 2),
+                    pw.Text(
+                      'Generated: $generatedDate',
+                      style: const pw.TextStyle(
+                        fontSize: 8.5,
+                        color: _slate500,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 10),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'Filter: $filterLabel',
+                  style: pw.TextStyle(
+                    fontSize: 9,
+                    fontWeight: pw.FontWeight.bold,
+                    color: _slate800,
+                  ),
+                ),
+                pw.Text(
+                  'Total Records: ${invoices.length} Invoices   |   Total Quantity: $totalPcs PCS',
+                  style: pw.TextStyle(
+                    fontSize: 9,
+                    fontWeight: pw.FontWeight.bold,
+                    color: _slate900,
+                  ),
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 6),
+            pw.Container(height: 1.8, color: _slate900),
+            pw.SizedBox(height: 10),
+          ],
+        ),
+        footer: (context) => pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(
+              'Ugine Warehouse Tracker',
+              style: const pw.TextStyle(fontSize: 8, color: _slate500),
+            ),
+            pw.Text(
+              'Page ${context.pageNumber} of ${context.pagesCount}',
+              style: pw.TextStyle(
+                fontSize: 8,
+                fontWeight: pw.FontWeight.bold,
+                color: _slate800,
+              ),
+            ),
+          ],
+        ),
+        build: (context) => [
+          pw.Table(
+            columnWidths: const {
+              0: pw.FlexColumnWidth(4), // #
+              1: pw.FlexColumnWidth(9), // INVOICE #
+              2: pw.FlexColumnWidth(9.5), // DATE
+              3: pw.FlexColumnWidth(7), // TYPE
+              4: pw.FlexColumnWidth(17), // PARTY / CUSTOMER
+              5: pw.FlexColumnWidth(12), // VEHICLE / REF
+              6: pw.FlexColumnWidth(19), // ITEMS SUMMARY
+              7: pw.FlexColumnWidth(6.5), // QTY
+              8: pw.FlexColumnWidth(16), // NOTES
+            },
+            children: tableRows,
+          ),
+        ],
+      ),
+    );
+
+    return pdf.save();
+  }
+
+  static pw.Widget _reportTh(String label, {required pw.Alignment align}) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+      alignment: align,
+      child: pw.Text(
+        label,
+        style: pw.TextStyle(
+          fontSize: 8,
+          fontWeight: pw.FontWeight.bold,
+          color: _slate800,
+          letterSpacing: 0.3,
+        ),
+      ),
+    );
+  }
+
   static Future<Uint8List> buildBulkInvoicesPdf(
     List<Invoice> invoices, {
     InvoiceTemplateConfig? config,
     String companyName = 'UGINE WAREHOUSE',
     String accountName = 'Admin',
+    String periodLabel = 'All Records',
     void Function(int current, int total)? onProgress,
   }) async {
-    final fonts = await _loadFonts();
-    final pdf = pw.Document();
-    for (var i = 0; i < invoices.length; i++) {
-      _addInvoicePages(
-        pdf,
-        invoices[i],
-        fonts.regular,
-        fonts.bold,
-        config: config,
-        companyName: companyName,
-        accountName: accountName,
-      );
-      onProgress?.call(i + 1, invoices.length);
-      if (i % 5 == 0) {
-        await Future<void>.delayed(Duration.zero);
-      }
-    }
-    return pdf.save();
+    return _buildCompleteReportPdf(
+      invoices: invoices,
+      title: 'COMPLETE WAREHOUSE INVOICES REPORT',
+      filterLabel: periodLabel,
+      companyName: companyName,
+      onProgress: onProgress,
+    );
   }
 
   static Future<void> printInvoice(
@@ -892,6 +1228,7 @@ class InvoicePdfService {
       config: config,
       companyName: companyName,
       accountName: accountName,
+      periodLabel: 'Selected (${invoices.length})',
     );
     await Printing.layoutPdf(
       name: 'Ugine_Invoices_${invoices.length}',
@@ -954,6 +1291,7 @@ class InvoicePdfService {
       config: config,
       companyName: companyName,
       accountName: accountName,
+      periodLabel: periodLabel,
       onProgress: onProgress,
     );
     final safePeriod = periodLabel.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
@@ -970,169 +1308,11 @@ class InvoicePdfService {
     required List<Invoice> invoices,
     InvoiceTemplateConfig? config,
   }) async {
-    final fonts = await _loadFonts();
-    final pdf = pw.Document();
-    final cfg = config ?? const InvoiceTemplateConfig();
-    final primary = PdfColor.fromInt(cfg.primaryColorValue);
-    final accent = PdfColor.fromInt(cfg.accentColorValue);
-    final totalPcs = invoices.fold<int>(0, (s, i) => s + i.totalQuantity);
-
-    pdf.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(24),
-        theme: pw.ThemeData.withFont(
-          base: fonts.regular,
-          bold: fonts.bold,
-          fontFallback: [fonts.regular, fonts.bold],
-        ),
-        build: (context) {
-          final rows = <pw.TableRow>[
-            pw.TableRow(
-              decoration: pw.BoxDecoration(color: primary),
-              repeat: true,
-              children: [
-                _headerCell('INV #',
-                    align: pw.Alignment.centerLeft,
-                    color: PdfColors.white,
-                    fs: 9),
-                _headerCell('TYPE',
-                    align: pw.Alignment.centerLeft,
-                    color: PdfColors.white,
-                    fs: 9),
-                _headerCell('DATE',
-                    align: pw.Alignment.centerLeft,
-                    color: PdfColors.white,
-                    fs: 9),
-                _headerCell('PARTY',
-                    align: pw.Alignment.centerLeft,
-                    color: PdfColors.white,
-                    fs: 9),
-                _headerCell('REF',
-                    align: pw.Alignment.centerLeft,
-                    color: PdfColors.white,
-                    fs: 9),
-                _headerCell('PCS',
-                    align: pw.Alignment.centerRight,
-                    color: PdfColors.white,
-                    fs: 9),
-              ],
-            ),
-          ];
-
-          for (var i = 0; i < invoices.length; i++) {
-            final inv = invoices[i];
-            rows.add(
-              pw.TableRow(
-                decoration: pw.BoxDecoration(
-                  color: i.isEven ? PdfColors.white : _slate50,
-                  border: const pw.Border(
-                    bottom: pw.BorderSide(color: _slate200, width: 0.6),
-                  ),
-                ),
-                children: [
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(6),
-                    child: pw.Text(
-                      inv.isModified
-                          ? '${inv.invoiceNumber} [MOD]'
-                          : inv.invoiceNumber,
-                      style: pw.TextStyle(
-                        fontSize: 9,
-                        fontWeight: pw.FontWeight.bold,
-                        color: primary,
-                      ),
-                    ),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(6),
-                    child: pw.Text(inv.resolvedType,
-                        style: const pw.TextStyle(fontSize: 9)),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(6),
-                    child: pw.Text(inv.saleDate,
-                        style: const pw.TextStyle(fontSize: 9)),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(6),
-                    child: pw.Directionality(
-                      textDirection: _pdfDir(inv.customerName),
-                      child: pw.Text(inv.customerName,
-                          style: const pw.TextStyle(fontSize: 9)),
-                    ),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(6),
-                    child: pw.Text(inv.vehicleNumber ?? '-',
-                        style: const pw.TextStyle(fontSize: 8.5)),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(6),
-                    child: pw.Align(
-                      alignment: pw.Alignment.centerRight,
-                      child: pw.Text(
-                        '${inv.totalQuantity}',
-                        style: pw.TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: pw.FontWeight.bold,
-                          color: primary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          return [
-            pw.Container(
-              padding: const pw.EdgeInsets.all(14),
-              decoration: pw.BoxDecoration(
-                color: primary,
-                borderRadius: pw.BorderRadius.circular(8),
-              ),
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    'UGINE WAREHOUSE — $title',
-                    style: pw.TextStyle(
-                      fontSize: 15,
-                      fontWeight: pw.FontWeight.bold,
-                      color: PdfColors.white,
-                    ),
-                  ),
-                  pw.SizedBox(height: 3),
-                  pw.Text(
-                    'Period: $periodLabel  •  Invoices: ${invoices.length}  •  Total PCS: $totalPcs',
-                    style: pw.TextStyle(fontSize: 9.5, color: accent),
-                  ),
-                ],
-              ),
-            ),
-            pw.Container(height: 3, color: accent),
-            pw.SizedBox(height: 12),
-            pw.Table(
-              columnWidths: const {
-                0: pw.FlexColumnWidth(16),
-                1: pw.FlexColumnWidth(12),
-                2: pw.FlexColumnWidth(14),
-                3: pw.FlexColumnWidth(31),
-
-                4: pw.FlexColumnWidth(16),
-                5: pw.FlexColumnWidth(11),
-              },
-              border: pw.TableBorder.all(color: _slate300, width: 0.6),
-              children: rows,
-            ),
-          ];
-        },
-      ),
+    final bytes = await _buildCompleteReportPdf(
+      invoices: invoices,
+      title: 'COMPLETE WAREHOUSE INVOICES REPORT',
+      filterLabel: '$title • $periodLabel',
     );
-
-    final bytes = await pdf.save();
     await Printing.layoutPdf(
       name: 'Ugine_Warehouse_Report',
       onLayout: (_) async => bytes,
