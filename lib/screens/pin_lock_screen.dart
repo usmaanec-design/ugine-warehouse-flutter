@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:local_auth/local_auth.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/constants/app_colors.dart';
@@ -25,7 +24,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
   String _pin = '';
   bool _showPin = false;
   String? _errorMessage;
-  String? _infoMessage;
   String? _pressedKey;
   Timer? _lockoutTimer;
 
@@ -106,8 +104,14 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
     setState(() {
       _pin += digit;
       _errorMessage = null;
-      _infoMessage = null;
     });
+    if (_pin.length == 4) {
+      Future<void>.delayed(const Duration(milliseconds: 120), () {
+        if (mounted && _pin.length == 4) {
+          _onUnlock();
+        }
+      });
+    }
   }
 
   void _onBackspace() {
@@ -151,62 +155,68 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
     }
   }
 
-  Future<void> _onFingerprint() async {
-    _flashKey('bio');
-    if (kIsWeb) {
-      setState(() {
-        _infoMessage =
-            'Fingerprint unlock works on Android/Mobile APK. On Web, enter your 4-digit PIN.';
-        _errorMessage = null;
-      });
-      return;
-    }
-
-    try {
-      final localAuth = LocalAuthentication();
-      final canCheck = await localAuth.canCheckBiometrics;
-      final isSupported = await localAuth.isDeviceSupported();
-      if (!canCheck && !isSupported) {
-        setState(() {
-          _errorMessage =
-              'Biometric authentication is not set up on this device.';
-        });
-        return;
-      }
-      final didAuth = await localAuth.authenticate(
-        localizedReason: 'Scan your fingerprint to unlock Ugine WareHouse',
-        options: const AuthenticationOptions(
-          biometricOnly: true,
-          stickyAuth: true,
-        ),
-      );
-      if (didAuth && mounted) {
-        ref.read(pinAuthProvider.notifier).unlockViaBiometric();
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = 'Fingerprint check cancelled or unavailable.';
-        });
-      }
-    }
-  }
-
   Future<void> _openForgotPinDialog() async {
     _flashKey('forgot');
     await showDialog<void>(
       context: context,
       builder: (_) => const _ForgotPinRecoveryDialog(),
     );
+    if (mounted) _keyboardFocus.requestFocus();
+  }
+
+  String? _digitFromKeyEvent(KeyEvent event) {
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.digit0 || key == LogicalKeyboardKey.numpad0) {
+      return '0';
+    }
+    if (key == LogicalKeyboardKey.digit1 || key == LogicalKeyboardKey.numpad1) {
+      return '1';
+    }
+    if (key == LogicalKeyboardKey.digit2 || key == LogicalKeyboardKey.numpad2) {
+      return '2';
+    }
+    if (key == LogicalKeyboardKey.digit3 || key == LogicalKeyboardKey.numpad3) {
+      return '3';
+    }
+    if (key == LogicalKeyboardKey.digit4 || key == LogicalKeyboardKey.numpad4) {
+      return '4';
+    }
+    if (key == LogicalKeyboardKey.digit5 || key == LogicalKeyboardKey.numpad5) {
+      return '5';
+    }
+    if (key == LogicalKeyboardKey.digit6 || key == LogicalKeyboardKey.numpad6) {
+      return '6';
+    }
+    if (key == LogicalKeyboardKey.digit7 || key == LogicalKeyboardKey.numpad7) {
+      return '7';
+    }
+    if (key == LogicalKeyboardKey.digit8 || key == LogicalKeyboardKey.numpad8) {
+      return '8';
+    }
+    if (key == LogicalKeyboardKey.digit9 || key == LogicalKeyboardKey.numpad9) {
+      return '9';
+    }
+    final ch = event.character;
+    if (ch != null && RegExp(r'^[0-9]$').hasMatch(ch)) {
+      return ch;
+    }
+    final label = key.keyLabel;
+    if (RegExp(r'^[0-9]$').hasMatch(label)) {
+      return label;
+    }
+    return null;
   }
 
   void _handlePhysicalKey(KeyEvent event) {
     if (event is! KeyDownEvent) return;
+    final digit = _digitFromKeyEvent(event);
+    if (digit != null) {
+      _onDigit(digit);
+      return;
+    }
     final key = event.logicalKey;
-    final label = key.keyLabel;
-    if (RegExp(r'^[0-9]$').hasMatch(label)) {
-      _onDigit(label);
-    } else if (key == LogicalKeyboardKey.backspace) {
+    if (key == LogicalKeyboardKey.backspace ||
+        key == LogicalKeyboardKey.delete) {
       _onBackspace();
     } else if (key == LogicalKeyboardKey.escape) {
       _onClear();
@@ -257,22 +267,18 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Subtle status/error pill above or below
-                    if (_errorMessage != null || _infoMessage != null)
+                    // Error pill above card
+                    if (_errorMessage != null)
                       Container(
                         constraints: BoxConstraints(maxWidth: imgW),
                         margin: const EdgeInsets.only(bottom: 8),
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 8),
                         decoration: BoxDecoration(
-                          color: _errorMessage != null
-                              ? const Color(0xFFFEF2F2)
-                              : Colors.white.withValues(alpha: 0.92),
+                          color: const Color(0xFFFEF2F2),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: _errorMessage != null
-                                ? const Color(0xFFFCA5A5)
-                                : const Color(0xFFC4B5FD),
+                            color: const Color(0xFFFCA5A5),
                           ),
                           boxShadow: [
                             BoxShadow(
@@ -285,25 +291,19 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              _errorMessage != null
-                                  ? LucideIcons.circleAlert
-                                  : LucideIcons.fingerprint,
+                            const Icon(
+                              LucideIcons.circleAlert,
                               size: 16,
-                              color: _errorMessage != null
-                                  ? AppColors.dangerRose
-                                  : const Color(0xFF6D28D9),
+                              color: AppColors.dangerRose,
                             ),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                _errorMessage ?? _infoMessage ?? '',
+                                _errorMessage!,
                                 style: GoogleFonts.plusJakartaSans(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: _errorMessage != null
-                                      ? AppColors.dangerRose
-                                      : const Color(0xFF4C1D95),
+                                  color: AppColors.dangerRose,
                                 ),
                               ),
                             ),
@@ -563,7 +563,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
       ['1', '2', '3'],
       ['4', '5', '6'],
       ['7', '8', '9'],
-      ['bio', '0', 'back'],
+      ['clear', '0', 'back'],
     ];
 
     final widgets = <Widget>[];
@@ -571,6 +571,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
       for (var c = 0; c < 3; c++) {
         final keyId = keys[r][c];
         final isPressed = _pressedKey == keyId;
+        final isClear = keyId == 'clear';
         widgets.add(
           Positioned(
             left: w * colLefts[c],
@@ -585,8 +586,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                 highlightColor:
                     const Color(0xFF7C3AED).withValues(alpha: 0.14),
                 onTap: () {
-                  if (keyId == 'bio') {
-                    _onFingerprint();
+                  _keyboardFocus.requestFocus();
+                  if (isClear) {
+                    _onClear();
                   } else if (keyId == 'back') {
                     _onBackspace();
                   } else {
@@ -596,12 +598,42 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                 onLongPress: keyId == 'back' ? _onClear : null,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 110),
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(26),
-                    color: isPressed
-                        ? const Color(0xFF7C3AED).withValues(alpha: 0.16)
-                        : Colors.transparent,
+                    color: isClear
+                        ? (isPressed
+                            ? const Color(0xFFEDE4F8)
+                            : const Color(0xFFFCF7F0))
+                        : (isPressed
+                            ? const Color(0xFF7C3AED).withValues(alpha: 0.16)
+                            : Colors.transparent),
+                    border: isClear
+                        ? Border.all(
+                            color: const Color(0xFFE7DDD0),
+                            width: 1.0,
+                          )
+                        : null,
+                    boxShadow: isClear
+                        ? const [
+                            BoxShadow(
+                              color: Color(0x14000000),
+                              blurRadius: 4,
+                              offset: Offset(0, 2),
+                            ),
+                          ]
+                        : null,
                   ),
+                  child: isClear
+                      ? Text(
+                          'Clear',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: (w * 0.036).clamp(11, 16),
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF3E3B78),
+                          ),
+                        )
+                      : null,
                 ),
               ),
             ),

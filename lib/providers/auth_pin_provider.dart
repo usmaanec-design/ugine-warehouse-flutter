@@ -302,11 +302,6 @@ class PinAuthNotifier extends StateNotifier<AuthSessionState> {
     );
   }
 
-  /// Called after device biometric (Fingerprint / FaceID) verification succeeds.
-  void unlockViaBiometric() {
-    _unlockSession(role: 'admin', userName: 'Admin');
-  }
-
   /// Called after Firebase Auth Google / Phone OTP verification in Forgot PIN flow.
   Future<String?> resetAdminPinAfterRecovery(String newPin) async {
     if (!RegExp(r'^\d{4}$').hasMatch(newPin)) {
