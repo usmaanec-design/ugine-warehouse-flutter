@@ -2096,6 +2096,25 @@ class FirestoreInventoryService {
     return ServiceResult.ok();
   }
 
+  /// Admin-only: delete a single old audit log entry from Firestore & local cache.
+  Future<ServiceResult<void>> deleteAuditLog(String auditId) async {
+    await ensureInitialized();
+    await _commitOps([_BatchOp.delete(kAuditLogsCollection, auditId)]);
+    return ServiceResult.ok();
+  }
+
+  /// Admin-only: clear all audit log entries from Firestore & local cache.
+  Future<ServiceResult<int>> clearAllAuditLogs() async {
+    await ensureInitialized();
+    if (_auditLogs.isEmpty) return ServiceResult.ok(0);
+    final count = _auditLogs.length;
+    final ops = _auditLogs
+        .map((log) => _BatchOp.delete(kAuditLogsCollection, log.id))
+        .toList();
+    await _commitOps(ops);
+    return ServiceResult.ok(count);
+  }
+
   // ===========================================================================
   // BULK EXCEL IMPORT (CHUNKED AT 350 OPS)
   // ===========================================================================

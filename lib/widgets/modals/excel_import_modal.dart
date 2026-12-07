@@ -60,7 +60,7 @@ class _ExcelImportModalState extends ConsumerState<ExcelImportModal> {
       setState(() {
         _progress = 0.30;
         _statusMessage =
-            'Matching columns (WH #10, #26, #25, #21, #19) & parsing rows...';
+            'Matching columns (#, Oracle Code, Model #, Item name, Quantity, Warehouse)...';
       });
       final rows = ExcelService.parseExcelBytes(
         bytes,
@@ -186,7 +186,7 @@ class _ExcelImportModalState extends ConsumerState<ExcelImportModal> {
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Text(
-                  'Supports the exact 15-column Inventory sheet (SR #, Model Number, Item Name, Total Quantity, Primary Warehouse, Date Added, Notes, WH #10, WH #26, WH #25, WH #21, WH #19) as well as simple 5-column sheets & Arabic digits (٠١٢٣).',
+                  'Template Columns: #, Oracle Code, Model #, Item name, Quantity, Warehouse (also supports multi-warehouse sheets & Arabic text/digits ٠١٢٣).',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     color: AppColors.textSecondary,

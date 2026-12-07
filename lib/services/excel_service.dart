@@ -196,6 +196,11 @@ class ExcelService {
     }
     final matrixColIndices = whMatrixCols.values.toSet();
 
+    final oracleCol = _findColumnIndex(
+      cleanedHeaders,
+      ['oraclecode', 'oracle'],
+      excludeCols: matrixColIndices,
+    );
     final modelCol = _findColumnIndex(
       cleanedHeaders,
       [
@@ -209,7 +214,10 @@ class ExcelService {
         'partnumber',
         'serial',
       ],
-      excludeCols: matrixColIndices,
+      excludeCols: {
+        ...matrixColIndices,
+        if (oracleCol != null) oracleCol,
+      },
     );
     final nameCol = _findColumnIndex(
       cleanedHeaders,
@@ -263,11 +271,6 @@ class ExcelService {
     final notesCol = _findColumnIndex(
       cleanedHeaders,
       ['notes', 'note', 'remarks', 'comment', 'memo', 'info'],
-      excludeCols: matrixColIndices,
-    );
-    final oracleCol = _findColumnIndex(
-      cleanedHeaders,
-      ['oraclecode', 'oracle'],
       excludeCols: matrixColIndices,
     );
 
@@ -356,81 +359,53 @@ class ExcelService {
     return results;
   }
 
-  /// Downloads Warehouse_Stock_Template.xlsx matching the exact 15-column Full Inventory format.
+  /// Downloads Warehouse_Stock_Template.xlsx matching the exact 6-column format:
+  /// #, Oracle Code, Model #, Item name, Quantity, Warehouse
   static Future<void> downloadTemplate() async {
     final excel = Excel.createExcel();
     final defaultSheet = excel.getDefaultSheet() ?? 'Sheet1';
     excel.rename(defaultSheet, 'Inventory');
     final sheet = excel['Inventory'];
-    final today = AppDateUtils.today();
 
     sheet.appendRow([
-      TextCellValue('SR #'),
-      TextCellValue('Model Number'),
-      TextCellValue('Item Name'),
-      TextCellValue('Total Quantity'),
-      TextCellValue('Purchase Total'),
-      TextCellValue('Return Total'),
-      TextCellValue('Sold Net'),
-      TextCellValue('Primary Warehouse'),
-      TextCellValue('Date Added'),
-      TextCellValue('Notes'),
-      TextCellValue('WH #10'),
-      TextCellValue('WH #26'),
-      TextCellValue('WH #25'),
-      TextCellValue('WH #21'),
-      TextCellValue('WH #19'),
+      TextCellValue('#'),
+      TextCellValue('Oracle Code'),
+      TextCellValue('Model #'),
+      TextCellValue('Item name'),
+      TextCellValue('Quantity'),
+      TextCellValue('Warehouse'),
     ]);
     sheet.appendRow([
       IntCellValue(1),
-      TextCellValue('10907'),
-      TextCellValue('CM SINKS, PUNTO QUADRO 116X50X 2V'),
-      IntCellValue(7),
-      IntCellValue(0),
-      IntCellValue(0),
-      IntCellValue(0),
-      TextCellValue('19'),
-      TextCellValue(today),
-      TextCellValue(''),
-      IntCellValue(0),
-      IntCellValue(0),
-      IntCellValue(0),
-      IntCellValue(0),
-      IntCellValue(7),
+      TextCellValue('1060100040010000011'),
+      TextCellValue('Qawaid Kantshook'),
+      TextCellValue('قواعد كاوتشوك أرضية'),
+      IntCellValue(10),
+      TextCellValue('26'),
     ]);
     sheet.appendRow([
       IntCellValue(2),
-      TextCellValue('AL-BQ30X'),
-      TextCellValue('ALGOR, ELECTRIC BARBECUE, 30CM'),
-      IntCellValue(26),
-      IntCellValue(0),
-      IntCellValue(0),
-      IntCellValue(0),
-      TextCellValue('19'),
-      TextCellValue(today),
-      TextCellValue(''),
-      IntCellValue(0),
-      IntCellValue(0),
-      IntCellValue(0),
-      IntCellValue(0),
-      IntCellValue(26),
+      TextCellValue('1060050010020001251'),
+      TextCellValue('UAST12H4'),
+      TextCellValue('مكيف أوجين سبليت 12000 وحدة حار بارد جولد موديل'),
+      IntCellValue(15),
+      TextCellValue('25'),
     ]);
     sheet.appendRow([
       IntCellValue(3),
-      TextCellValue('UASG24SH'),
-      TextCellValue('UGINE SPLIT AC 24000 BTU'),
-      IntCellValue(15),
-      IntCellValue(0),
-      IntCellValue(0),
-      IntCellValue(0),
-      TextCellValue('10'),
-      TextCellValue(today),
-      TextCellValue('Multi-warehouse sample'),
-      IntCellValue(10),
-      IntCellValue(5),
-      IntCellValue(0),
-      IntCellValue(0),
-      IntCellValue(0),
+      TextCellValue('1060050010010001431'),
+      TextCellValue('UGPLSASM18C'),
+      TextCellValue('مكيف أوجين سبليت 18,300 وحدة بارد بلازما + ريموت إضافي'),
+      IntCellValue(8),
+      TextCellValue('26'),
+    ]);
+    sheet.appendRow([
+      IntCellValue(4),
+      TextCellValue('1060050010020001401'),
+      TextCellValue('UASG18HV3'),
+      TextCellValue('مكيف اوجين سبليت 18.700 وحدة حار بارد سوبر WI-FI موديل'),
+      IntCellValue(12),
+      TextCellValue('21'),
     ]);
 
     final encoded = excel.encode();

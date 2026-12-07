@@ -234,7 +234,7 @@ class _RecycleBinScreenState extends ConsumerState<RecycleBinScreen>
                 _buildBinList(invoices, isAdmin, 'No deleted invoices in Recycle Bin.'),
                 _buildBinList(items, isAdmin, 'No deleted items in Recycle Bin.'),
                 _buildBinList(txs, isAdmin, 'No deleted transactions in Recycle Bin.'),
-                _buildAuditList(filteredAudits),
+                _buildAuditList(filteredAudits, isAdmin),
               ],
             ),
           ),
@@ -392,7 +392,106 @@ class _RecycleBinScreenState extends ConsumerState<RecycleBinScreen>
     );
   }
 
-  Widget _buildAuditList(List<AuditLogEntry> logs) {
+  Future<void> _deleteSingleAuditLog(AuditLogEntry log) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Delete Audit Log?',
+          style: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w800,
+            color: AppColors.dangerRose,
+          ),
+        ),
+        content: Text(
+          'Remove audit record for "${log.recordName}" (${log.recordId})?',
+          style: GoogleFonts.inter(fontSize: 13.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.dangerRose,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete Log'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await ref.read(inventoryServiceProvider).deleteAuditLog(log.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.textPrimary,
+        content: Text(
+          'Audit log deleted.',
+          style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _clearAllAuditLogs(int count) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(LucideIcons.triangleAlert,
+                color: AppColors.dangerRose, size: 22),
+            const SizedBox(width: 8),
+            Text(
+              'Clear All Audit Logs?',
+              style: GoogleFonts.plusJakartaSans(
+                fontWeight: FontWeight.w800,
+                color: AppColors.dangerRose,
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'This will permanently clear all $count audit log entr${count == 1 ? 'y' : 'ies'} from Cloud Firestore. Continue?',
+          style: GoogleFonts.inter(fontSize: 13.5, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.dangerRose,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Clear All Logs'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final res = await ref.read(inventoryServiceProvider).clearAllAuditLogs();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.textPrimary,
+        content: Text(
+          'Cleared ${res.data ?? count} audit log(s).',
+          style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAuditList(List<AuditLogEntry> logs, bool isAdmin) {
     if (logs.isEmpty) {
       return Center(
         child: Text(
@@ -405,74 +504,129 @@ class _RecycleBinScreenState extends ConsumerState<RecycleBinScreen>
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: logs.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (_, idx) {
-        final log = logs[idx];
-        final isPurge = log.action == 'PERMANENT_DELETE';
-        return Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isPurge ? AppColors.roseSoft : AppColors.emerald50,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  isPurge ? 'PURGED' : log.action,
-                  style: GoogleFonts.jetBrainsMono(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color:
-                        isPurge ? AppColors.dangerRose : AppColors.accentEmerald,
+    return Column(
+      children: [
+        if (isAdmin)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '${logs.length} audit log record(s)',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary,
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                FilledButton.icon(
+                  onPressed: () => _clearAllAuditLogs(logs.length),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.dangerRose,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                    visualDensity: VisualDensity.compact,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(LucideIcons.trash2, size: 14),
+                  label: Text(
+                    'Clear Audit Logs',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: logs.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (_, idx) {
+              final log = logs[idx];
+              final isPurge = log.action == 'PERMANENT_DELETE';
+              return Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
                   children: [
-                    Text(
-                      '${log.recordName} (${log.recordId})',
-                      style: GoogleFonts.inter(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isPurge ? AppColors.roseSoft : AppColors.emerald50,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        isPurge ? 'PURGED' : log.action,
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: isPurge
+                              ? AppColors.dangerRose
+                              : AppColors.accentEmerald,
+                        ),
                       ),
                     ),
-                    Text(
-                      'By: ${log.performedBy} • Module: ${log.sourceModule} • ${_formatDate(log.timestamp)}',
-                      style: GoogleFonts.inter(
-                        fontSize: 11.5,
-                        color: AppColors.textSecondary,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${log.recordName} (${log.recordId})',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            'By: ${log.performedBy} • Module: ${log.sourceModule} • ${_formatDate(log.timestamp)}',
+                            style: GoogleFonts.inter(
+                              fontSize: 11.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          if (log.details.isNotEmpty)
+                            Text(
+                              log.details,
+                              style: GoogleFonts.inter(
+                                fontSize: 11,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    if (log.details.isNotEmpty)
-                      Text(
-                        log.details,
-                        style: GoogleFonts.inter(
-                          fontSize: 11,
-                          color: AppColors.textMuted,
+                    if (isAdmin)
+                      IconButton(
+                        tooltip: 'Delete Audit Log',
+                        onPressed: () => _deleteSingleAuditLog(log),
+                        icon: const Icon(
+                          LucideIcons.trash2,
+                          size: 16,
+                          color: AppColors.dangerRose,
                         ),
                       ),
                   ],
                 ),
-              ),
-            ],
+              );
+            },
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 
